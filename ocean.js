@@ -8,6 +8,15 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let width, height, ratio, frame, pointer = null, splash = null, lastCatch = -3000, depth = 0;
   const shark = { x: 0, y: 0, angle: 0 };
+  const biteDisplay = document.querySelector('[data-bite-count]');
+  let bites = 0;
+  try { const saved = Number(sessionStorage.getItem('shark-bites')); if (Number.isSafeInteger(saved) && saved >= 0) bites = saved; } catch (_) {}
+  if (biteDisplay) biteDisplay.textContent = bites;
+  function recordBite() {
+    bites += 1;
+    if (biteDisplay) biteDisplay.textContent = bites;
+    try { sessionStorage.setItem('shark-bites', String(bites)); } catch (_) {}
+  }
   let chasing = false, nextDecision = 0;
   const jellyfish = Array.from({ length: 7 }, (_, i) => ({
     x: (0.08 + ((i * 0.157) % .86)), y: .14 + ((i * .23) % .73),
@@ -47,11 +56,12 @@
     document.documentElement.style.setProperty('--ocean-water', `rgb(${color.join(' ')})`);
     if (reduced.matches) draw(0);
   }
-  function fish(x, y, size, t, phase, dark) {
-    ctx.save(); ctx.translate(x + Math.sin(t * .0005 + phase) * 24, y + Math.sin(t * .0008 + phase) * 8);
-    ctx.scale(size, size); ctx.fillStyle = dark ? 'rgba(153,220,230,.48)' : 'rgba(35,115,142,.43)';
-    ctx.beginPath(); ctx.ellipse(0, 0, 17, 8, 0, 0, Math.PI * 2); ctx.moveTo(-14, 0); ctx.lineTo(-25, -9); ctx.lineTo(-23, 9); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = dark ? '#b8e2e7' : '#235a6b'; ctx.beginPath(); ctx.arc(9, -2, 1.3, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  function fish(context, x, y, size, t, phase, dark, opacity) {
+    context.save(); context.globalAlpha *= opacity;
+    context.translate(x + Math.sin(t * .0005 + phase) * 24, y + Math.sin(t * .0008 + phase) * 8);
+    context.scale(size, size); context.fillStyle = dark ? '#99dce6' : '#23738e';
+    context.beginPath(); context.ellipse(0, 0, 17, 8, 0, 0, Math.PI * 2); context.moveTo(-14, 0); context.lineTo(-25, -9); context.lineTo(-23, 9); context.closePath(); context.fill();
+    context.fillStyle = dark ? '#dcf5f5' : '#235a6b'; context.beginPath(); context.arc(9, -2, 1.3, 0, Math.PI * 2); context.fill(); context.restore();
   }
   function whale(t, dark, alpha) {
     ctx.save(); ctx.globalAlpha = alpha; ctx.translate(width * .66 + Math.sin(t * .0003) * 40, height * .62); ctx.scale(Math.min(width / 1100, 1.1), Math.min(width / 1100, 1.1));
@@ -70,7 +80,15 @@
   function marineLife(t, dark) {
     const shallow = Math.max(0, 1 - depth * 1.8);
     ctx.save(); ctx.globalAlpha = shallow;
-    for (let i = 0; i < 9; i++) fish(width * (.08 + (i * .113) % .84), height * (.18 + (i * .19) % .68), .45 + i % 3 * .12, t, i * 1.8, dark);
+    for (let i = 0; i < 9; i++) {
+      const phase = i * 1.8;
+      // Fish smoothly grow and fade as they swim through the water column.
+      const proximity = (1 + Math.sin(t * .00035 + phase)) / 2;
+      const size = (.38 + i % 3 * .10) * (.7 + proximity * .9);
+      const x = width * (.08 + (i * .113) % .84), y = height * (.18 + (i * .19) % .68);
+      fish(ctx, x, y, size, t, phase, dark, .22 + proximity * .26);
+      if (proximity > .72) fish(front, x, y, size, t, phase, dark, shallow * (proximity - .72) * .65);
+    }
     ctx.restore();
     const mid = Math.max(0, 1 - Math.abs(depth - .52) * 2.4);
     if (mid > 0) whale(t, dark, mid);
@@ -137,7 +155,7 @@
       const distance = Math.hypot(dx, dy);
       const step = Math.min(distance * .025, chasing && pointer ? 4 : 1.4);
       if (distance > 8) { shark.x += Math.cos(shark.angle) * step; shark.y += Math.sin(shark.angle) * step; }
-      if (chasing && pointer && distance < 42 && t - lastCatch > 2200) { splash = { x: pointer.x, y: pointer.y, time: t }; lastCatch = t; chasing = false; nextDecision = t + 6000 + Math.random() * 7000; }
+      if (chasing && pointer && distance < 42 && t - lastCatch > 2200) { splash = { x: pointer.x, y: pointer.y, time: t }; lastCatch = t; recordBite(); chasing = false; nextDecision = t + 6000 + Math.random() * 7000; }
     }
     drawSplash(t);
     drawShark(t);
